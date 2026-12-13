@@ -18,10 +18,15 @@ export default {
       return new Response("Not found", { status: 404 });
     }
 
+    // GitHub Pages leaves dot folders out, so the sites publish
+    // /.well-known/ files under /well-known/. They're served as JSON, which
+    // Apple's app-site-association check needs.
+    const wellKnown = url.pathname.startsWith("/.well-known/");
+    const pathname = wellKnown ? `/${url.pathname.slice(2)}` : url.pathname;
     const path =
-      url.pathname === prefix || url.pathname.startsWith(`${prefix}/`)
-        ? url.pathname
-        : `${prefix}${url.pathname}`;
+      pathname === prefix || pathname.startsWith(`${prefix}/`)
+        ? pathname
+        : `${prefix}${pathname}`;
     const response = await fetch(`${ORIGIN}${path}${url.search}`, {
       method: request.method,
       headers: request.headers,
@@ -36,6 +41,11 @@ export default {
     const target = (response.headers.get("location") ?? "").match(
       /^https?:\/\/joclegg\.github\.io(\/.*)$/,
     )?.[1];
+    if (wellKnown && response.ok) {
+      const json = new Response(response.body, response);
+      json.headers.set("content-type", "application/json");
+      return json;
+    }
     if (!target?.startsWith(`${prefix}/`)) {
       return response;
     }
